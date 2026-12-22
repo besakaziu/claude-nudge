@@ -7,8 +7,9 @@ sat idle for an hour (see Reopening an idle chat).
 
 ## Why
 
-Claude rereads the whole chat on every reply. The fuller the chat, the less sharply it
-recalls what happened early on, and the more every reply costs. When the chat is nearly
+Every reply sends the whole chat to the model again. The fuller the chat, the less sharply
+Claude recalls what happened early on, and the more each reply costs (the prompt cache makes
+the rereading cheaper, not free). When the chat is nearly
 full, Claude Code compacts it on its own: it replaces the older part with a summary,
 without asking, at whatever moment that happens to be.
 
@@ -40,7 +41,7 @@ When the dialog comes up:
 |---|---|
 | **Continue in a new tab** (VS Code) | Claude writes a handoff note: the goal, what is done, the current state, decisions and the next step. A new chat tab opens with "read the note and continue" in its box; press Enter. The old chat stays open, so you can still read it. |
 | **Continue in a new chat** (terminal) | Same note, then the chat is cleared and continues from it. The old chat can be brought back with `/resume`. |
-| **Compact this chat** | The same as `/compact`: the chat carries on with its older part summarised. |
+| **Compact this chat** | The same as `/compact`: the chat carries on with its older part summarised. Compacting is itself a large request, because the model reads the chat to summarise it. |
 | **Add to handover list** | Claude adds the open work to the project's handover or TODO file, if it has one, or to a new note, so you can pick it up another day. |
 | **Keep going here** | Nothing changes. It asks again 10 points later. |
 
@@ -52,7 +53,11 @@ the middle of something just because of the percentage.
 
 When you reopen a chat that has sat idle for 60 minutes or more, its prompt cache has most
 likely expired, so your next message sends the whole chat again with no cache discount. The mod asks
-before you send anything, showing the size in tokens and as a share of the window:
+before you send anything, showing the size in tokens and as a share of the window.
+
+The [cache lasts](https://code.claude.com/docs/en/prompt-caching) 1 hour on a subscription
+within its plan limits, and 5 minutes by default with an API key or on usage credits. In those
+cases, lower "Idle offer after (minutes)" to 5.
 
 | Choice | What happens |
 |---|---|
@@ -64,7 +69,7 @@ before you send anything, showing the size in tokens and as a share of the windo
 Compact is not offered here on purpose: compacting an idle chat also sends all of it again
 with no cache discount.
 
-Each time a chat opens, one line says why the mod did or did not ask, for example
+Each time a chat starts or is resumed, one line says why the mod did or did not ask, for example
 `Idle check: idle 12 min, below the 1 h limit, so no offer.`
 
 ## Settings
@@ -95,8 +100,8 @@ you and leaves `.gitignore` for you to change.
 - Notes stay on your machine, in your project folder.
 - What costs tokens: the suggestion (a few thousand tokens, from 40% on), writing the note
   (about one normal reply; on an idle chat Haiku writes it from the condensed copy, up to
-  about 15,000 tokens), and the new chat's start. Moving to a fresh chat usually pays
-  for itself within a few replies, because each reply in a full chat rereads all of it.
+  about 15,000 tokens), and the new chat's start. After a move to a fresh
+  chat each reply costs less, because there is much less to send.
 
 ## Install
 
@@ -117,7 +122,8 @@ claude plugin install nudge --marketplace besakaziu/claude-nudge
 - **The new tab** (VS Code only) opens through the editor's own URI handler: `rundll32.exe` on
   Windows, `open` on macOS, `xdg-open` on Linux. The first time, VS Code asks whether the
   Claude extension may open the link; tick "Do not ask me again" to skip that from then on.
-  **Windows is tested end to end. macOS and Linux follow the same approach but have not been
+  **The tab opened from the context dialog is tested end to end on Windows; from the idle
+  offer it is not yet verified. macOS and Linux follow the same approach but have not been
   run as the mod itself.** If a tab does not open there, the clipboard fallback below still
   works, so the handoff itself is never blocked.
 - **The clipboard fallback**, used whenever no tab can be opened (not VS Code, or opening one
