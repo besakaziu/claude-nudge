@@ -47,31 +47,24 @@ Rules of thumb: start a new chat right after finishing a task, even at 30%. Comp
 are in the middle of a task and the recent details still matter. Avoid starting fresh in
 the middle of something just because of the percentage.
 
-## Resuming after a long idle
+## Reopening an idle chat
 
-Resuming or forking a chat that has sat idle long enough for its prompt cache to expire (the
-"the prompt cache has likely expired" notice) means your next message re-caches the whole
-thing, at full price. This mod offers to compact right then, before you send anything, so the
-re-cache that follows is small instead.
+When you reopen a chat that has sat idle for 60 minutes or more, its prompt cache has most
+likely expired, so your next message re-reads the whole chat at full price. The mod asks
+before you send anything, showing the size in tokens and as a share of the window:
 
-By default it asks, with the token count and estimated cost in the question, and two extra
-options beyond "Compact now" and "Not this time":
+| Choice | What happens |
+|---|---|
+| **Continue in a new tab / chat** | Haiku writes a handoff note from a condensed copy of the chat, and a new chat continues from it. |
+| **Add to handover list** | Haiku adds the open work to `HANDOVER.md` or `TODO.md` (in the project root or `docs/`), or else to `.claude/handoffs/handover-list.md`. |
+| **Keep going here** | Nothing changes. |
+| **Never ask** | Turns this offer off. Remembered across projects, sessions and plugin updates. |
 
-- **"Always, don't ask again"** compacts now and remembers to do so automatically from then on.
-- **"Never, turn this off"** remembers to leave this chat alone from then on.
+Compact is not offered here on purpose: compacting an idle chat also re-reads all of it at
+full price.
 
-Both are remembered in a small file next to the mod itself (not in `userConfig`, which a mod
-cannot rewrite on its own), so the choice sticks across every project and session on this
-machine until you pick differently or delete that file.
-
-This compact runs the same `/compact` command you would type yourself, because the API a
-plugin would otherwise call directly is not available this early in a resume. You will see it
-as its own "/compact" turn, credited to this plugin, and it takes a few seconds to appear, the
-same as typing it does. A status line under the prompt says "Compacting this chat, please
-wait…" for that whole wait (not a toast that could time out first) and switches to "Compacted."
-once that turn lands, clearing itself a few seconds later. If it fails for any reason, the
-status line clears and a toast names the reason instead, rather than leaving the chat full
-without saying why.
+Each time a chat opens, one line says why the mod did or did not ask, for example
+`Idle check: idle 12 min, below the 60 min limit, so no offer.`
 
 ## Settings
 
@@ -82,7 +75,7 @@ Change these from Claude Code's `/config` menu, under this plugin's name:
 | Ask at (%) | 55 | How full the chat must be (percent of its context window) before the mod first asks what to do. |
 | Ask again every (%) | 10 | How many more percentage points to wait before asking again after "Keep going here". |
 | Recommend a choice | On | Whether to ask Haiku for a recommendation each time, from 40% on (see Privacy and cost below). Turn it off to skip that call and its tokens; you still get the dialog and the advice text, just no suggestion. |
-| Auto-compact on cache expiry | Off | Skip the idle/cache-expiry dialog above and just compact. The dialog's own "Always" and "Never" buttons change this behaviour too, remembered separately (see Resuming after a long idle above); whichever was chosen more recently wins. |
+| Idle offer after (minutes) | 60 | How long a chat must have sat idle before reopening it brings up the offer. |
 
 ## Notes
 
@@ -94,8 +87,10 @@ you and leaves `.gitignore` for you to change.
 
 ## Privacy and cost
 
-- The suggestion sends an excerpt of the chat's last 12 messages to Haiku, through your own
-  Claude account, like any other request Claude Code makes. Nothing goes anywhere else.
+- The suggestion sends an excerpt of the chat's last 12 messages to Haiku, and the idle
+  offer's note sends a condensed copy of the whole chat (up to about 60,000 characters) once
+  you pick it. Both go through your own Claude account, like any other request Claude Code
+  makes. Nothing goes anywhere else.
 - Notes stay on your machine, in your project folder.
 - What costs tokens: the suggestion (a few thousand tokens, from 40% on), writing the note
   (about one normal reply), and the new chat's start. Moving to a fresh chat usually pays
@@ -159,9 +154,11 @@ Once the mod has loaded at least once, it writes its own `.claude-plugin/types/`
   a stable interface. A future VS Code or extension update could change or break either.
 - Tested on Windows only (see Platforms above); macOS and Linux use the same reasoning but are
   unverified.
-- The cache-expiry offer only fires on resuming or forking a chat; a brand new chat or `/clear`
-  has nothing to expire. The idle time and the token/cost estimate come from Claude Code itself
+- The idle offer only fires on resuming or forking a chat; a brand new chat or `/clear` has
+  nothing to expire. The idle time and the token/cost estimate come from Claude Code itself
   and are not independently checked by this mod.
+- The idle offer's note is written by a small model from a shortened copy of the chat, so
+  it can miss things. The old chat stays available to check it against.
 
 ## Licence
 

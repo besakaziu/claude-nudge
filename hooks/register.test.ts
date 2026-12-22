@@ -93,147 +93,133 @@ test('recommend: false skips the model call entirely, even past 40%', { options:
   ])
 })
 
-// Drives one resume/fork through the `classic.SessionStart` cache-expiry
-// path. `prefText` stands in for the file `readCachePref` would read (absent
-// means no file yet, as if it never ran before); `answer`, when given, is
-// what the AskUserQuestion dialog is answered with. The chain this fires is
-// "fire and forget" from `next(e)`'s point of view (see register.ts), so
-// there is no promise to await here either: draining real macrotask turns
-// (not just microtasks: the mocked AskUserQuestion answer resolves one tick
-// late) lets every mocked call's own chain of `await`s settle before this
-// returns.
-async function cacheExpiry(
+// Drives one reopened chat through `classic.SessionStart`. The offer is fired
+// and forgotten, so real macrotask turns are drained to let it settle.
+async function reopen(
   $: any,
   on: any,
-  { prefText, answer, compactFails, toasts, statuses }: {
-    prefText?: string
+  { minutes, answer = 'Keep going here', never, files = {}, modelText = 'the note' }: {
+    minutes?: number
     answer?: string
-    // When true, nothing answers `command.run { command: 'compact' }`, the
-    // same shape a genuine failure to run it takes: compactForCacheExpiry's
-    // catch is what is under test, not the exact text of any one failure.
-    compactFails?: boolean
-    toasts?: string[]
-    statuses?: (string | undefined)[]
-  } = {},
+    never?: boolean
+    files?: Record<string, string>
+    modelText?: string
+  },
 ) {
+  const logs: string[] = []
+  const toasts: string[] = []
+  const written: Record<string, string> = {}
+  const stored: Record<string, unknown> = never ? { idleOfferOff: true } : {}
+  const commands: string[] = []
+  const submitted: string[] = []
+  const models: string[] = []
+  let asked: { question: string; options: { label: string }[] } | undefined
+
+  mock.clock(on)
   on('classic.SessionStart', () => ({}))
   on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
   on('command.register', () => ({ value: { command: 'fresh-chat' } }))
-  on('ui.toast', (_: any, e: any) => { toasts?.push(e.text); return { value: undefined } })
-  on('ui.status', (_: any, e: any) => { statuses?.push(e.text); return { value: undefined } })
-
-  on('fs.read', () => {
-    if (prefText === undefined) throw new Error('ENOENT')
-    return { value: prefText }
+  on('session.usage', () => ({ value: { startedAt: 0, context: { window: 200000, percent: 0 }, rateLimits: [] } }))
+  on('session.surface', () => ({ value: 'terminal' }))
+  on('session.messages', () => ({ value: [{ role: 'user', text: 'fix the bug', toolUses: [] }] }))
+  on('ui.log', (_: any, e: any) => { logs.push(e.text); return { value: undefined } })
+  on('ui.toast', (_: any, e: any) => { toasts.push(e.text); return { value: undefined } })
+  on('ui.status', () => ({ value: undefined }))
+  on('store.get', (_: any, e: any) => ({ value: stored[e.key] }))
+  on('store.set', (_: any, e: any) => { stored[e.key] = e.value; return { value: undefined } })
+  on('fs.exists', (_: any, e: any) => ({ value: Object.keys(files).some(f => e.path.endsWith(f)) }))
+  on('fs.read', (_: any, e: any) => ({ value: files[Object.keys(files).find(f => e.path.endsWith(f))!] }))
+  on('fs.write', (_: any, e: any) => { written[e.path] = e.text; return { value: undefined } })
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '', stderr: '' } }))
+  on('model.complete', (_: any, e: any) => {
+    models.push(e.model)
+    return {
+      value: {
+        isAnswered: true,
+        text: modelText,
+        usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+      },
+    }
   })
-  let written: string | undefined
-  on('fs.write', (_: any, e: any) => { written = e.text; return { value: undefined } })
-
-  let compacted = false
-  if (!compactFails) {
-    on('command.run', { command: 'compact' }, () => {
-      compacted = true
-      return { text: '' }
-    })
-  }
-
-  let asked: { question: string; options: { label: string }[] } | undefined
-  on('tool.call', { tool: 'AskUserQuestion' }, ($: any, e: any) => {
+  on('command.run', (_: any, e: any) => { commands.push(e.command); return { text: '' } })
+  on('prompt.submit', (_: any, e: any) => { submitted.push(e.text); return { text: e.text } })
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
     asked = e.questions[0]
-    const chosen = answer ?? 'Not this time'
-    return { result: { questions: e.questions, answers: { [e.questions[0].question]: chosen } } }
+    return { result: { questions: e.questions, answers: { [e.questions[0].question]: answer } } }
   })
 
-  const clock = mock.clock(on)
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  await $.classic.SessionStart({ source: 'resume', context_tokens: 95000, estimated_cache_write_usd: 0.36, prompt_cache_likely_expired: true })
-  for (let i = 0; i < 50; i++) await new Promise(resolve => setTimeout(resolve, 0))
-  // Clears compactForCacheExpiry's "Compacted." status 3s after success.
-  await clock.advance(3000)
-  for (let i = 0; i < 20; i++) await new Promise(resolve => setTimeout(resolve, 0))
-  return { asked, written, compacted }
+  await $.classic.SessionStart({
+    source: 'resume',
+    context_tokens: 100000,
+    estimated_cache_write_usd: 0.36,
+    ...(minutes === undefined ? {} : { seconds_since_last_response: minutes * 60 }),
+  })
+  for (let i = 0; i < 80; i++) await new Promise(resolve => setTimeout(resolve, 0))
+  return { asked, logs, toasts, written, stored, commands, submitted, models }
 }
 
-test('an expired cache asks by default, with the token and cost estimate', async ($, on) => {
-  const { asked } = await cacheExpiry($, on, { answer: 'Not this time' })
-  expect(asked!.question).toMatch(/95k tokens/)
-  expect(asked!.question).toMatch(/\$0\.36/)
+test('a chat idle past the limit offers handover, never compact', async ($, on) => {
+  const { asked, models } = await reopen($, on, { minutes: 90 })
+  expect(asked!.question).toMatch(/idle for 90 min/)
+  expect(asked!.question).toMatch(/100k tokens \(50% of the window\) at full price, roughly \$0\.36/)
   expect(asked!.options.map(o => o.label)).toEqual([
-    'Compact now', 'Not this time', "Always, don't ask again", 'Never, turn this off',
+    'Continue in a new chat', 'Add to handover list', 'Keep going here', 'Never ask',
   ])
+  expect(models).toEqual([])
 })
 
-test('"Not this time" compacts nothing and remembers nothing', async ($, on) => {
-  const { written, compacted } = await cacheExpiry($, on, { answer: 'Not this time' })
-  expect(compacted).toBe(false)
-  expect(written).toBe(undefined)
-})
-
-test('"Compact now" compacts without changing the remembered preference', async ($, on) => {
-  const { written, compacted } = await cacheExpiry($, on, { answer: 'Compact now' })
-  expect(compacted).toBe(true)
-  expect(written).toBe(undefined)
-})
-
-test('"Always" compacts now and remembers auto for next time', async ($, on) => {
-  const { written, compacted } = await cacheExpiry($, on, { answer: "Always, don't ask again" })
-  expect(compacted).toBe(true)
-  expect(JSON.parse(written!)).toEqual({ mode: 'auto' })
-})
-
-test('"Never" compacts nothing and remembers off for next time', async ($, on) => {
-  const { written, compacted } = await cacheExpiry($, on, { answer: 'Never, turn this off' })
-  expect(compacted).toBe(false)
-  expect(JSON.parse(written!)).toEqual({ mode: 'off' })
-})
-
-test('a remembered "auto" preference compacts without asking again', async ($, on) => {
-  const { asked, compacted } = await cacheExpiry($, on, { prefText: JSON.stringify({ mode: 'auto' }) })
+test('a short idle says why there is no offer', async ($, on) => {
+  const { asked, logs } = await reopen($, on, { minutes: 12 })
   expect(asked).toBe(undefined)
-  expect(compacted).toBe(true)
+  expect(logs).toEqual(['Idle check: idle 12 min, below the 60 min limit, so no offer.'])
 })
 
-test('a remembered "off" preference does nothing at all', async ($, on) => {
-  const { asked, compacted } = await cacheExpiry($, on, { prefText: JSON.stringify({ mode: 'off' }) })
+test('the idle limit is a setting', { options: { idleMinutes: 10 } }, async ($, on) => {
+  const { asked } = await reopen($, on, { minutes: 12 })
+  expect(asked!.question).toMatch(/idle for 12 min/)
+})
+
+test('"Never ask" is remembered', async ($, on) => {
+  const { stored } = await reopen($, on, { minutes: 90, answer: 'Never ask' })
+  expect(stored).toEqual({ idleOfferOff: true })
+})
+
+test('after "Never ask" there is no offer, and the line says so', async ($, on) => {
+  const { asked, logs } = await reopen($, on, { minutes: 90, never: true })
   expect(asked).toBe(undefined)
-  expect(compacted).toBe(false)
+  expect(logs[0]).toMatch(/you chose "Never ask"/)
 })
 
-test('cacheExpiryAuto compacts without asking when nothing is remembered yet', { options: { cacheExpiryAuto: true } }, async ($, on) => {
-  const { asked, compacted } = await cacheExpiry($, on, {})
-  expect(asked).toBe(undefined)
-  expect(compacted).toBe(true)
+test('a new chat starts from a note Haiku wrote, without compacting', async ($, on) => {
+  const { models, written, commands, submitted } = await reopen($, on, { minutes: 90, answer: 'Continue in a new chat' })
+  const [path, text] = Object.entries(written)[0]!
+  expect(models).toEqual(['haiku'])
+  expect(path).toMatch(/\.claude\/handoffs\//)
+  expect(text).toMatch(/the note/)
+  expect(commands).toEqual(['clear'])
+  expect(submitted[0]).toMatch(/Continue from the previous chat/)
 })
 
-// $.session.compact() is not callable from classic.SessionStart's background
-// task (confirmed in practice: the engine itself answers "not available in a
-// headless (-p / SDK) session yet"), so compaction here runs the built-in
-// /compact command instead, the same way clearAndResume runs /clear.
-test('"Compact now" runs the /compact command rather than calling session.compact directly', async ($, on) => {
-  const { compacted, written } = await cacheExpiry($, on, { answer: 'Compact now' })
-  expect(compacted).toBe(true)
-  expect(written).toBe(undefined)
+test('the handover list is appended to the project TODO file', async ($, on) => {
+  const { written, commands } = await reopen($, on, {
+    minutes: 90, answer: 'Add to handover list', files: { 'TODO.md': '# TODO\n' }, modelText: '- finish the fix',
+  })
+  const [path, text] = Object.entries(written)[0]!
+  expect(path).toMatch(/TODO\.md$/)
+  expect(text).toMatch(/^# TODO\n\n## Open work \([\d-]+\)/)
+  expect(text).toMatch(/- finish the fix/)
+  expect(commands).toEqual([])
 })
 
-// A timed toast could vanish before the /compact turn it was promising ever
-// shows up (compacting can take longer than any reasonable toast timeout),
-// which reads as nothing happening. A pinned status line covers the whole
-// wait instead: set before the call, replaced with a confirmation once it
-// resolves, then cleared a few seconds later rather than left on screen.
-test('"Compact now" pins a status line for the wait and clears it once done', async ($, on) => {
-  const statuses: (string | undefined)[] = []
-  await cacheExpiry($, on, { answer: 'Compact now', statuses })
-  expect(statuses).toEqual(['Compacting this chat, please wait…', 'Compacted.', undefined])
+test('without a project file, the handover list is the mod\'s own', async ($, on) => {
+  const { written } = await reopen($, on, { minutes: 90, answer: 'Add to handover list' })
+  expect(Object.keys(written)[0]).toMatch(/\.claude\/handoffs\/handover-list\.md$/)
 })
 
-test('a /compact that fails reports why instead of leaving it silent', async ($, on) => {
-  const toasts: string[] = []
-  const statuses: (string | undefined)[] = []
-  const { compacted } = await cacheExpiry($, on, { answer: "Always, don't ask again", compactFails: true, toasts, statuses })
-  expect(compacted).toBe(false)
-  expect(toasts).toHaveLength(1)
-  expect(toasts[0]).toMatch(/^Could not compact \(.+\)\. Type \/compact to do it yourself\.$/)
-  // The wait status is taken down on failure too: nothing is left implying
-  // it might still be working.
-  expect(statuses).toEqual(['Compacting this chat, please wait…', undefined])
+test('a note Haiku cannot write is reported and nothing is cleared', async ($, on) => {
+  const { toasts, commands, written } = await reopen($, on, { minutes: 90, answer: 'Continue in a new chat', modelText: ' ' })
+  expect(toasts[0]).toMatch(/Could not write the handoff note/)
+  expect(commands).toEqual([])
+  expect(written).toEqual({})
 })

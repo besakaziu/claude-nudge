@@ -1,6 +1,6 @@
 {
   "name": "nudge",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "When the chat's context fills up, offers to continue in a fresh chat from a handoff note, compact in place, or park the open work for later.",
   "author": { "name": "besakaziu" },
   "license": "MIT",
@@ -23,11 +23,11 @@
       "description": "Ask a small model (Haiku) for a recommendation each time, from the last few messages. Uses a few thousand tokens per ask.",
       "default": true
     },
-    "cacheExpiryAuto": {
-      "title": "Auto-compact on cache expiry",
-      "type": "boolean",
-      "description": "When resuming a chat whose prompt cache has likely expired (idle too long), compact automatically instead of asking first. The dialog that asks also offers \"Always\" and \"Never\", which remember your choice from then on without needing this setting.",
-      "default": false
+    "idleMinutes": {
+      "title": "Idle offer after (minutes)",
+      "type": "number",
+      "description": "When a chat is reopened after sitting idle this long, offer to hand over to a new chat or add the open work to the handover list.",
+      "default": 60
     }
   }
 }
