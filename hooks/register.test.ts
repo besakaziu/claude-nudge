@@ -162,7 +162,7 @@ async function reopen(
 test('a chat idle past the limit offers handover, never compact', async ($, on) => {
   const { asked, models } = await reopen($, on, { minutes: 90 })
   expect(asked!.question).toMatch(/idle for 90 min/)
-  expect(asked!.question).toMatch(/100k tokens \(50% of the window\) at full price, roughly \$0\.36/)
+  expect(asked!.question).toMatch(/100k tokens \(50% of the window\) again with no cache discount \(about \$0\.36 at API prices/)
   expect(asked!.options.map(o => o.label)).toEqual([
     'Continue in a new chat', 'Add to handover list', 'Keep going here', 'Never ask',
   ])

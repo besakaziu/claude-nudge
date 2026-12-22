@@ -50,7 +50,7 @@ the middle of something just because of the percentage.
 ## Reopening an idle chat
 
 When you reopen a chat that has sat idle for 60 minutes or more, its prompt cache has most
-likely expired, so your next message re-reads the whole chat at full price. The mod asks
+likely expired, so your next message sends the whole chat again with no cache discount. The mod asks
 before you send anything, showing the size in tokens and as a share of the window:
 
 | Choice | What happens |
@@ -60,8 +60,8 @@ before you send anything, showing the size in tokens and as a share of the windo
 | **Keep going here** | Nothing changes. |
 | **Never ask** | Turns this offer off. Remembered across projects, sessions and plugin updates. |
 
-Compact is not offered here on purpose: compacting an idle chat also re-reads all of it at
-full price.
+Compact is not offered here on purpose: compacting an idle chat also sends all of it again
+with no cache discount.
 
 Each time a chat opens, one line says why the mod did or did not ask, for example
 `Idle check: idle 12 min, below the 60 min limit, so no offer.`
