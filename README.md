@@ -2,7 +2,8 @@
 
 A Claude Code mod that notices when a chat is filling up and helps you move on at a good
 moment: continue in a fresh chat from a written handoff note, compact, or park the open work
-for later. You choose; it explains why.
+for later. You choose; it explains why. It also asks before you continue a chat that has
+sat idle for an hour (see Reopening an idle chat).
 
 ## Why
 
@@ -93,7 +94,8 @@ you and leaves `.gitignore` for you to change.
   makes. Nothing goes anywhere else.
 - Notes stay on your machine, in your project folder.
 - What costs tokens: the suggestion (a few thousand tokens, from 40% on), writing the note
-  (about one normal reply), and the new chat's start. Moving to a fresh chat usually pays
+  (about one normal reply; on an idle chat Haiku writes it from the condensed copy, up to
+  about 15,000 tokens), and the new chat's start. Moving to a fresh chat usually pays
   for itself within a few replies, because each reply in a full chat rereads all of it.
 
 ## Install
