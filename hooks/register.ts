@@ -409,11 +409,11 @@ async function offerIdle($: EngineInterface, idleMinutes: number, tokens: number
   const { context } = await $.session.usage()
   const percent = tokens && context.window ? Math.round((tokens / context.window) * 100) : context.percent
   const size = [
-    tokens ? `about ${Math.round(tokens / 1000)}k tokens` : 'its whole context',
-    percent === undefined ? '' : ` (${percent}% of the window)`,
+    tokens ? `${Math.round(tokens / 1000)}k tokens` : 'the whole chat',
+    percent === undefined ? '' : ` (${percent}%)`,
   ].join('')
-  const cost = costUsd ? ` (about $${costUsd.toFixed(2)} at API prices; on Pro or Max it counts against your usage limit)` : ''
-  const message = `This chat was idle for ${idleMinutes} min, so the prompt cache has likely expired: your next message here sends ${size} again with no cache discount${cost}. Continue in a new chat from a short note, or put the open work on the handover list?`
+  const cost = costUsd ? `, about $${costUsd.toFixed(2)} at API prices` : ''
+  const message = `Idle ${idleMinutes} min, cache likely expired. Your next message resends ${size} uncached${cost}. Move to a new chat or save the open work?`
   const newLabel = (await $.session.surface()) === 'vscode' ? NEW_TAB : NEW_HERE
 
   let answer: string
