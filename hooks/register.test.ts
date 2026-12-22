@@ -161,7 +161,7 @@ async function reopen(
 
 test('a chat idle past the limit offers handover, never compact', async ($, on) => {
   const { asked, models } = await reopen($, on, { minutes: 90 })
-  expect(asked!.question).toMatch(/Idle 90 min/)
+  expect(asked!.question).toMatch(/Idle 1 h 30 min/)
   expect(asked!.question).toMatch(/100k tokens \(50%\) uncached, about \$0\.36 at API prices/)
   expect(asked!.options.map(o => o.label)).toEqual([
     'Continue in a new chat', 'Add to handover list', 'Keep going here', 'Never ask',
@@ -172,7 +172,7 @@ test('a chat idle past the limit offers handover, never compact', async ($, on) 
 test('a short idle says why there is no offer', async ($, on) => {
   const { asked, logs } = await reopen($, on, { minutes: 12 })
   expect(asked).toBe(undefined)
-  expect(logs).toEqual(['Idle check: idle 12 min, below the 60 min limit, so no offer.'])
+  expect(logs).toEqual(['Idle check: idle 12 min, below the 1 h limit, so no offer.'])
 })
 
 test('the idle limit is a setting', { options: { idleMinutes: 10 } }, async ($, on) => {
@@ -222,4 +222,14 @@ test('a note Haiku cannot write is reported and nothing is cleared', async ($, o
   expect(toasts[0]).toMatch(/Could not write the handoff note/)
   expect(commands).toEqual([])
   expect(written).toEqual({})
+})
+
+test('a long idle is shown in days and hours', async ($, on) => {
+  const { asked } = await reopen($, on, { minutes: 18579 })
+  expect(asked!.question).toMatch(/^Idle 12 days 21 h,/)
+})
+
+test('a few hours are shown as hours and minutes', async ($, on) => {
+  const { asked } = await reopen($, on, { minutes: 200 })
+  expect(asked!.question).toMatch(/^Idle 3 h 20 min,/)
 })

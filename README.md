@@ -64,7 +64,7 @@ Compact is not offered here on purpose: compacting an idle chat also sends all o
 with no cache discount.
 
 Each time a chat opens, one line says why the mod did or did not ask, for example
-`Idle check: idle 12 min, below the 60 min limit, so no offer.`
+`Idle check: idle 12 min, below the 1 h limit, so no offer.`
 
 ## Settings
 

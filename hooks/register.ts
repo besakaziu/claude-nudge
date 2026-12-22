@@ -195,6 +195,23 @@ let phase: Phase = 'idle'
 let nextAskAt = config.firstAskAt
 let hasExplained = false
 
+// The surface is not always reported as `vscode` in the extension (seen at a
+// resume), so the entry point the extension sets is checked too.
+async function inVsCode($: EngineInterface) {
+  if ((await $.session.surface()) === 'vscode') return true
+  return (await $.env.get('CLAUDE_CODE_ENTRYPOINT').catch(() => undefined)) === 'claude-vscode'
+}
+
+// 45 min, 3 h 20 min, 12 days 21 h.
+function duration(minutes: number) {
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return minutes % 60 ? `${hours} h ${minutes % 60} min` : `${hours} h`
+  const days = Math.floor(hours / 24)
+  const name = days === 1 ? 'day' : 'days'
+  return hours % 24 ? `${days} ${name} ${hours % 24} h` : `${days} ${name}`
+}
+
 const pad = (n: number) => String(n).padStart(2, '0')
 
 async function newNotePath($: EngineInterface) {
@@ -269,7 +286,7 @@ async function offer($: EngineInterface, percent: number | undefined) {
 
   // A new tab exists only in the editor; elsewhere a new chat means /clear,
   // after which the old chat is still in the history (/resume).
-  const newLabel = (await $.session.surface()) === 'vscode' ? NEW_TAB : NEW_HERE
+  const newLabel = (await inVsCode($)) ? NEW_TAB : NEW_HERE
   // Losing a `Promise.race` does not stop a promise from running: once
   // `askVerdict` wins, this keeps counting down unobserved, and a `.catch`
   // keeps its eventual settling (or an abort at reload) from surfacing as an
@@ -413,8 +430,8 @@ async function offerIdle($: EngineInterface, idleMinutes: number, tokens: number
     percent === undefined ? '' : ` (${percent}%)`,
   ].join('')
   const cost = costUsd ? `, about $${costUsd.toFixed(2)} at API prices` : ''
-  const message = `Idle ${idleMinutes} min, cache likely expired. Your next message resends ${size} uncached${cost}. Move to a new chat or save the open work?`
-  const newLabel = (await $.session.surface()) === 'vscode' ? NEW_TAB : NEW_HERE
+  const message = `Idle ${duration(idleMinutes)}, cache likely expired. Your next message resends ${size} uncached${cost}. Move to a new chat or save the open work?`
+  const newLabel = (await inVsCode($)) ? NEW_TAB : NEW_HERE
 
   let answer: string
   try {
@@ -462,10 +479,10 @@ async function offerIdle($: EngineInterface, idleMinutes: number, tokens: number
 async function idleCheck($: EngineInterface, seconds: number | undefined, tokens: number | undefined, costUsd: number | undefined) {
   if (seconds === undefined) return $.ui.log('Idle check: no earlier reply to measure from, so no offer.')
   const minutes = Math.floor(seconds / 60)
-  if (minutes < config.idleMinutes) return $.ui.log(`Idle check: idle ${minutes} min, below the ${config.idleMinutes} min limit, so no offer.`)
-  if (await $.store.get(NEVER_KEY)) return $.ui.log(`Idle check: idle ${minutes} min, but you chose "${NEVER_ASK}", so no offer.`)
+  if (minutes < config.idleMinutes) return $.ui.log(`Idle check: idle ${duration(minutes)}, below the ${duration(config.idleMinutes)} limit, so no offer.`)
+  if (await $.store.get(NEVER_KEY)) return $.ui.log(`Idle check: idle ${duration(minutes)}, but you chose "${NEVER_ASK}", so no offer.`)
   if (phase !== 'idle') return
-  $.ui.log(`Idle check: idle ${minutes} min, over the ${config.idleMinutes} min limit, so asking.`)
+  $.ui.log(`Idle check: idle ${duration(minutes)}, over the ${duration(config.idleMinutes)} limit, so asking.`)
   await offerIdle($, minutes, tokens, costUsd)
 }
 
